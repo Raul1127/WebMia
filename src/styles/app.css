@@ -1,0 +1,467 @@
+/* Hallmark · shape: custom single screen, the calendar is the page · genre: editorial · theme: Garden, restyled by request to night (warm near-black, cream, sand, one red with garnet) · job: open today's letter · draw: none, one screen with no sections to draw
+ * hero: Index (the calendar of nineteen letters is the visual) · nav: none, a wordmark only · footer: colophon · imagery: photographs, library 6 stand-ins as polaroids, replaced in /admin/collage · signature: the C+R wax seal she breaks to open each night's letter
+ * axes: dark/roman-serif/chromatic-red · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S5 R4 V4 · weakest: E, the side rails squeeze at 1280; polaroids clamp to 140px and the board turns into strips under 68rem */
+/* Hallmark · waive 28b · videos live only inside the opened letter dialog, never on load · each video is her own clip, played on tap inside the letter */
+/* Hallmark · waive 39b · the day tiles are the calendar itself, 7rem tall to hold weekday, number and countdown · each tile is a whole night of the countdown, not a form control */
+/* Hallmark · waive 79 · Index posture where the nineteen-night calendar is the visual directly under the head · the calendar fills the space below the headline down to the colophon */
+/* Hallmark · dismissed 77 · one-screen app by design: the calendar of letters is the whole page, nothing to scroll past */
+/* Hallmark · answered F17 · the day tile is 104px by design and stacks weekday, number and two countdown lines */
+/* Hallmark · dismissed 28a · the lazy image is a letter photo inside the closed dialog; the page LCP is the headline */
+/* Hallmark · dismissed 23 · the red 1 on the 1 January tile was asked for by the user: the anniversary card carries the red */
+/* Hallmark · dismissed 41 · cream text never sits on --color-accent; every filled red surface with text uses --color-accent-deep at 5.2:1 */
+/* Hallmark · dismissed 58 · the subtitle is the user's own sentence, kept word for word at his request */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* La página de ella llena todo el lienzo de noche, también al estirar el scroll. */
+body:has(> .theme-night) { background: var(--night-paper); color-scheme: dark; }
+
+/* ---------- Controles compartidos ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 500 var(--text-sm) / 1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+.btn:hover { background: var(--color-ink-2); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; transform: none; }
+.btn[aria-busy="true"] { cursor: progress; }
+.btn--quiet { background: transparent; color: var(--color-ink); border-color: var(--color-rule-2); }
+.btn--quiet:hover { background: var(--color-paper-3); }
+.btn--ghost { background: transparent; color: var(--color-ink); border-color: var(--color-rule-2); }
+.btn--ghost:hover { background: color-mix(in oklab, var(--color-ink) 10%, transparent); }
+
+/* ---------- El tablero ---------- */
+
+.stage { container-type: inline-size; min-height: 100dvh; }
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 50rem) minmax(0, 1fr);
+  gap: var(--space-lg);
+  max-width: 1600px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-inline: var(--space-lg);
+}
+
+/* El centro siempre por encima del collage: ninguna foto tapa el calendario. */
+.board__center {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-xl);
+  min-width: 0;
+  padding-block: var(--space-2xl) var(--space-xl);
+}
+
+.intro { display: grid; gap: var(--space-md); }
+.masthead { margin-bottom: calc(-1 * var(--space-md)); }
+.wordmark {
+  font: var(--display-weight) var(--text-xl) / 1 var(--font-display);
+  letter-spacing: 0.01em;
+  color: var(--color-accent-2);
+}
+.intro h1 { font-size: var(--text-display); max-width: 22ch; line-height: 1.04; color: var(--color-ink); }
+.intro .lead { color: var(--color-muted); }
+
+/* ---------- El calendario ---------- */
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day--special { grid-column: span 3; }
+
+.day__face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  width: 100%;
+  height: 100%;
+  min-height: 7.5rem;
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  transition: border-color var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out);
+}
+.day__face:hover { border-color: var(--color-rule-2); }
+button.day__face { cursor: pointer; }
+button.day__face:hover { transform: translateY(-2px); }
+button.day__face:active { transform: translateY(0); }
+button.day__face:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+button.day__face:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.day__top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.day__wd { font-size: var(--text-xs); color: var(--color-muted); }
+.day__icon { flex-shrink: 0; color: var(--color-muted); }
+.day__num {
+  font: var(--display-weight) clamp(1.75rem, 3.2cqi, 2.5rem) / 1 var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--color-ink);
+}
+.day__count {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.day__state { margin-top: auto; font-size: var(--text-sm); font-weight: 500; }
+
+/* Abierta y sin leer: el rojo, con un brillo que pasa despacio. */
+.day--open .day__face { background: var(--color-accent-deep); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.day--open .day__num, .day--open .day__wd, .day--open .day__icon, .day--open .day__state { color: var(--color-accent-ink); }
+.day--open button.day__face:hover { background: color-mix(in oklab, var(--color-accent-deep) 85%, var(--color-granate)); border-color: var(--color-accent-2); }
+.day--open .day__face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in oklab, var(--color-ink) 18%, transparent) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: shimmer 3.6s var(--ease-in-out) infinite;
+  pointer-events: none;
+}
+@keyframes shimmer { 60%, 100% { transform: translateX(100%); } }
+
+/* Ya leída: granate con el filo rojo. */
+.day--seen .day__face { background: var(--color-granate); border-color: var(--color-accent); color: var(--color-ink); }
+.day--seen .day__icon, .day--seen .day__state { color: var(--color-accent-2); }
+.day--seen button.day__face:hover { background: var(--color-granate-2); }
+
+.day--due .day__face { border-color: var(--color-accent); }
+.day--due .day__state { color: var(--color-accent-2); }
+
+/* El 1 de enero: el cierre y el aniversario. Granate, doble filo rojo y la cuenta atrás grande. */
+.day--special .day__face {
+  min-height: 8.5rem;
+  padding: var(--space-md) var(--space-lg);
+  border-color: var(--color-accent);
+  background: var(--color-granate);
+  box-shadow: inset 0 0 0 4px var(--color-granate), inset 0 0 0 5px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+.day--special .day__wd { color: var(--color-accent-2); }
+.day--special .day__num { font-size: clamp(2.75rem, 5.5cqi, 3.75rem); color: var(--color-accent-2); }
+.day__title { font: var(--display-weight) var(--text-lg) / 1.15 var(--font-display); color: var(--color-ink); }
+.day--special .day__count { flex-direction: row; font-size: var(--text-lg); color: var(--color-ink); letter-spacing: 0.01em; }
+.day--special.day--open .day__face { background: var(--color-accent-deep); box-shadow: inset 0 0 0 4px var(--color-accent-deep), inset 0 0 0 5px color-mix(in oklab, var(--color-ink) 45%, transparent); }
+.day--special.day--open .day__num, .day--special.day--open .day__title, .day--special.day--open .day__wd { color: var(--color-accent-ink); }
+.day--special.day--seen .day__num { color: var(--color-accent-2); }
+
+/* ---------- Collage ---------- */
+
+/* Cada lateral ocupa justo la altura de la ventana: las tres fotos de cada lado
+   se ven enteras, juntas y centradas en la primera pantalla, sin bajar. */
+.rail {
+  --rail-h: 100dvh;
+  position: relative;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  height: var(--rail-h);
+  min-width: 0;
+  padding-block: var(--space-md);
+}
+.rail--right { align-items: flex-end; }
+
+.polaroid {
+  position: relative;
+  /* Tamaño según la altura disponible: tres polaroids caben siempre, solapándose un poco. */
+  width: clamp(128px, min(80%, calc((var(--rail-h) - 72px) / 4.2)), 236px);
+  margin: 0 0 0 6%;
+  padding: var(--space-xs) var(--space-xs) var(--space-sm);
+  border-radius: 2px;
+  background: var(--color-polaroid);
+  box-shadow: var(--shadow-photo);
+  transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(var(--s));
+}
+.rail--right .polaroid { margin: 0 6% 0 0; transform: translate(calc(-1 * var(--x)), var(--y)) rotate(var(--r)) scale(var(--s)); }
+.polaroid[data-row="top"] { order: 1; }
+.polaroid[data-row="middle"] { order: 2; }
+.polaroid[data-row="bottom"] { order: 3; }
+/* Solape suave entre una foto y la siguiente, como en un collage hecho a mano. */
+.rail > .polaroid:not(:first-child) { margin-top: calc(-1 * var(--space-2xs)); }
+.polaroid:not(:has(figcaption)) { padding-bottom: var(--space-xl); }
+.polaroid__img { aspect-ratio: 4 / 5; }
+.polaroid__img > img { filter: contrast(1.04) saturate(0.95) brightness(0.96); }
+.polaroid figcaption {
+  margin-top: var(--space-xs);
+  font: 400 0.9375rem / 1.3 var(--font-outlier);
+  color: var(--color-polaroid-ink);
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+/* ---------- Pie ---------- */
+
+.colophon { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* ---------- Pantallas estrechas: el collage pasa a tiras ---------- */
+
+@container (max-width: 68rem) {
+  .board { grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; padding-inline: var(--space-md); }
+  .board__center { padding-block: var(--space-lg); max-width: 50rem; margin-inline: auto; width: 100%; }
+  .rail, .rail--right { position: static; height: auto; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-start; padding-block: var(--space-lg) var(--space-xs); }
+  .rail--right { padding-block: var(--space-md) var(--space-2xl); }
+  .rail .polaroid[data-row], .rail--right .polaroid[data-row] {
+    position: relative;
+    inset: auto;
+    margin-block: 0;
+    width: clamp(112px, 30cqi, 172px);
+    margin-inline: calc(-1 * var(--space-2xs));
+    transform: rotate(var(--r));
+  }
+  .polaroid:not(:has(figcaption)) { padding-bottom: var(--space-lg); }
+  .polaroid figcaption { font-size: var(--text-sm); line-height: 1.25; }
+}
+
+@container (max-width: 40rem) {
+  .calendar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); }
+  .day__face { min-height: 7rem; padding: var(--space-sm); }
+  .day__num { font-size: 2rem; }
+  .day--special .day__face { padding: var(--space-md); }
+  .day--special .day__num { font-size: 3.25rem; }
+  .day--special .day__count { font-size: var(--text-md); }
+}
+
+/* ---------- La carta ---------- */
+
+html:has(dialog[open]) { overflow: clip; }
+
+.letter-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.letter-dialog::backdrop { background: transparent; }
+.letter-dialog:focus-visible { outline: none; }
+
+.letter-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 100%; background: var(--color-scrim); padding: var(--space-xl) var(--space-md); }
+
+.envelope-wrap { display: grid; justify-items: center; gap: var(--space-lg); width: 100%; }
+
+.envelope {
+  position: relative;
+  width: min(30rem, 100%);
+  aspect-ratio: 4 / 3;
+  min-height: 22rem;
+  border-radius: var(--radius-card);
+  background: var(--color-granate);
+  box-shadow: var(--shadow-sheet);
+  perspective: 900px;
+}
+.envelope__flap {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 56%;
+  background: var(--color-granate-2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top center;
+  backface-visibility: hidden;
+}
+.envelope__date {
+  position: absolute;
+  inset: auto 0 var(--space-2xl) 0;
+  font: var(--display-weight) var(--text-xl) / 1.1 var(--font-display);
+  text-align: center;
+  color: var(--color-ink);
+}
+.envelope__hint {
+  position: absolute;
+  inset: auto 0 var(--space-lg) 0;
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.seal {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border: 3px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-accent-deep);
+  color: var(--color-accent-ink);
+  box-shadow: 0 0 0 5px var(--color-granate), 0 0 0 6px color-mix(in oklab, var(--color-accent) 50%, transparent);
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.seal:hover { background: color-mix(in oklab, var(--color-accent-deep) 80%, var(--color-granate)); }
+.seal:active { background: var(--color-granate-2); }
+.seal:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 9px; }
+.seal:disabled { opacity: 0.55; cursor: not-allowed; }
+.seal__mark { font: var(--display-weight) var(--text-xl) / 1 var(--font-display); }
+.is-special .seal { width: 104px; height: 104px; }
+
+.letter {
+  position: relative;
+  z-index: 2;
+  align-self: start;
+  width: min(44rem, 100%);
+  margin-block: var(--space-lg);
+  padding: 0 var(--space-2xl) var(--space-2xl);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+.is-special .letter { border-color: var(--color-accent); }
+
+.letter__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  margin-inline: calc(-1 * var(--space-2xl));
+  padding: var(--space-md) var(--space-2xl);
+  background: var(--color-paper-2);
+  border-bottom: 1px solid var(--color-rule);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.letter__head { display: grid; gap: var(--space-sm); margin-block: var(--space-xl) var(--space-2xl); }
+.letter__date { font-size: var(--text-sm); color: var(--color-muted); }
+.letter__head h2 { font-size: var(--text-section); max-width: 18ch; color: var(--color-ink); }
+.letter__status { font-size: var(--text-lead); color: var(--color-ink-2); }
+.letter__body { display: grid; gap: var(--space-2xl); }
+.letter__sign { margin-top: var(--space-2xl); padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
+.letter__mono { font: var(--display-weight) var(--text-xl) / 1 var(--font-display); color: var(--color-accent-2); }
+
+.petals { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.petal { position: absolute; top: 0; border-radius: 50% 0 50% 0; }
+.petal--0 { background: var(--color-accent); }
+.petal--1 { background: var(--color-accent-2); }
+.petal--2 { background: var(--color-ink); }
+
+/* ---------- Bloques de contenido ---------- */
+
+.blk { margin: 0; min-width: 0; }
+.blk h3 { margin-bottom: var(--space-md); color: var(--color-ink); }
+
+.prose { font: 400 var(--text-lg) / 1.7 var(--font-outlier); color: var(--color-ink-2); max-width: 62ch; }
+.prose p { margin: 0; }
+.prose p + p, .prose ul, .prose ol { margin-top: var(--space-md); }
+.prose ul, .prose ol { padding-left: var(--space-lg); }
+.prose strong { color: var(--color-ink); }
+.prose a:hover { text-decoration-color: var(--color-accent-2); }
+.letter__body > .blk--text:first-child .prose > p:first-child::first-letter {
+  float: left;
+  margin: var(--space-2xs) var(--space-xs) 0 0;
+  font: var(--display-weight) 3.6em / 0.8 var(--font-display);
+  color: var(--color-accent-2);
+}
+
+.blk--image img, .blk--video video { width: 100%; border-radius: var(--radius-card); outline: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent); outline-offset: -1px; }
+.blk--video video { background: var(--night-paper); }
+.blk figcaption { margin-top: var(--space-sm); font: 400 var(--text-sm) / 1.45 var(--font-outlier); color: var(--color-muted); }
+.blk--audio audio { width: 100%; }
+
+.embed { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-card); overflow: hidden; background: var(--color-paper-3); }
+.embed--spotify { aspect-ratio: auto; height: 152px; border-radius: 12px; }
+.embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+.blk--link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-card);
+  background: var(--tint-moss);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+.blk--link:hover { background: var(--tint-clay); }
+.blk--link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.blk--link:active { background: var(--color-paper-3); }
+.blk--link__text { display: grid; gap: var(--space-2xs); min-width: 0; }
+.blk--link__text strong { font: var(--display-weight) var(--text-title) / 1.2 var(--font-display); overflow-wrap: break-word; }
+.blk--link__text small { font-size: var(--text-sm); color: var(--color-muted); }
+.blk--link svg { flex-shrink: 0; color: var(--color-accent-2); }
+
+.blk--quote blockquote {
+  margin: 0;
+  padding-left: var(--space-lg);
+  border-left: 2px solid var(--color-accent);
+  font: var(--display-weight) var(--text-2xl) / 1.3 var(--font-display);
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+
+.blk--coupon {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-lg);
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius-card);
+  background: var(--color-granate);
+  text-align: center;
+}
+.blk--coupon svg { color: var(--color-accent-2); }
+.blk--coupon h3 { margin: 0; font-size: var(--text-2xl); }
+.blk--coupon .prose { font-size: var(--text-md); }
+.blk--coupon__terms { font-size: var(--text-sm); color: var(--color-muted); }
+
+.preview-note { margin-top: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--tint-clay); font-size: var(--text-sm); color: var(--color-ink); }
+
+@media (max-width: 40rem) {
+  .letter { padding: 0 var(--space-lg) var(--space-xl); }
+  .letter__bar { margin-inline: calc(-1 * var(--space-lg)); padding-inline: var(--space-lg); }
+  .letter__head h2 { font-size: var(--text-3xl); }
+  .prose { font-size: 1.125rem; }
+  .letter-stage { padding-inline: var(--space-xs); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day--open .day__face::after { animation: none; display: none; }
+  .btn, .day__face, .seal, .blk--link { transition: none; }
+  button.day__face:hover { transform: none; }
+}

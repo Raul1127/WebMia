@@ -1,0 +1,34 @@
+[
+ {
+  "shape": "custom single screen (calendar is the page)",
+  "theme": "garden",
+  "axes": "light/roman-serif/chromatic-green",
+  "hero": "Index",
+  "nav": "none, wordmark only",
+  "footer": "colophon",
+  "imagery": "photographs, library 6 stand-ins as polaroids",
+  "photos": [
+   "Bokeh_raindrops_on_a_window_1",
+   "Night_Rain_mode",
+   "Espresso_coffee_pouring_from_retro_espresso_machine",
+   "Ostuni_-_Borgo_Antico_Bistrot_-_2",
+   "Milky_way_in_Elbrus",
+   "Embroidery_by_Hand_Sample"
+  ],
+  "entry": "wax seal envelope",
+  "fingerprint": "light/serif/green/index/collage/one-screen",
+  "sections": [
+   "calendar",
+   "colophon"
+  ],
+  "signature": "the C+R wax seal she breaks to open each letter",
+  "waived": [
+   "28b",
+   "39b",
+   "79"
+  ],
+  "prompt": "anniversary advent countdown with polaroid collage and admin",
+  "date": "2026-12-14",
+  "mode": "build"
+ }
+]
