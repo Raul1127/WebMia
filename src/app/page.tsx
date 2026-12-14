@@ -19,10 +19,6 @@ export default function Home() {
         </header>
 
         <Calendar initialDays={days} serverNow={now.toISOString()} />
-
-        <footer className="colophon">
-          <p>Juntos desde el 1 de enero de 2025.</p>
-        </footer>
       </Board>
     </main>
   );

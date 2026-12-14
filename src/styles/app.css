@@ -225,9 +225,6 @@ button.day__face:disabled { opacity: 0.55; cursor: not-allowed; }
   overflow-wrap: break-word;
 }
 
-/* ---------- Pie ---------- */
-
-.colophon { font-size: var(--text-sm); color: var(--color-muted); }
 
 /* ---------- Pantallas estrechas: el collage pasa a tiras ---------- */
 
