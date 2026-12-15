@@ -1,11 +1,40 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { db, tx } from "./db";
 import { env, serverNow } from "./env";
-import type { Block, BlockType, CollagePhoto, CollageSlot, DayContent, DayStatus, MediaKind, MediaRef } from "./types";
+import type {
+  AttemptStatus,
+  Block,
+  BlockType,
+  ChallengeAttempt,
+  ChallengeAttemptAdmin,
+  ChallengeConfig,
+  ChallengeInfo,
+  CollagePhoto,
+  CollageSlot,
+  DayContent,
+  DayStatus,
+  MediaKind,
+  MediaRef,
+} from "./types";
 import { BLOCK_TYPES, COLLAGE_SLOTS } from "./types";
+import {
+  ATTEMPTS_MAX,
+  ATTEMPTS_MIN,
+  DEFAULT_ATTEMPTS,
+  DEFAULT_GRID,
+  DEFAULT_TIME_SEC,
+  GRACE_SEC,
+  GRID_MAX,
+  GRID_MIN,
+  TIME_MAX,
+  TIME_MIN,
+  applySwaps,
+  isSolved,
+  makeShuffle,
+} from "./puzzle";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? null : String(v));
@@ -40,14 +69,262 @@ export function getDayContent(date: string): DayContent | null {
   return { date: d.date, unlockAt: d.unlock_at, isSpecial: !!d.is_special, title: d.title, blocks: listBlocks(d.id) };
 }
 
-export type UnlockedResult = { status: "ok"; day: DayContent } | { status: "locked"; unlockAt: string } | { status: "missing" };
+export type UnlockedResult =
+  | { status: "ok"; day: DayContent }
+  | { status: "locked"; unlockAt: string }
+  | { status: "challenge"; challenge: ChallengeInfo }
+  | { status: "missing" };
 
-/** La única puerta pública al contenido: valida la hora en el servidor. */
+/**
+ * La única puerta pública al contenido: valida la hora en el servidor y,
+ * si el día tiene prueba, que esté superada.
+ */
 export function getUnlockedDay(date: string, now = serverNow()): UnlockedResult {
   const d = dayRow(date);
   if (!d) return { status: "missing" };
   if (!isUnlocked(d.unlock_at, now)) return { status: "locked", unlockAt: d.unlock_at };
+  const ch = activeChallenge(d.id);
+  if (ch) {
+    const st = challengeState(ch, now);
+    if (!st.passed) return { status: "challenge", challenge: challengeInfo(ch, st, now) };
+  }
   return { status: "ok", day: getDayContent(date)! };
+}
+
+/* ---------- La prueba del día (puzle) ---------- */
+
+interface ChallengeRow {
+  id: string;
+  day_id: string;
+  type: string;
+  media_id: string | null;
+  grid_size: number;
+  time_limit_sec: number;
+  max_attempts: number;
+}
+interface AttemptRow {
+  id: string;
+  challenge_id: string;
+  started_at: string;
+  shuffle: string;
+  status: AttemptStatus;
+  finished_at: string | null;
+}
+
+function challengeRow(dayId: string): ChallengeRow | undefined {
+  return db().prepare("SELECT * FROM challenges WHERE day_id = ?").get(dayId) as unknown as ChallengeRow | undefined;
+}
+
+/** La prueba solo se aplica si tiene foto. */
+function activeChallenge(dayId: string): ChallengeRow | null {
+  const ch = challengeRow(dayId);
+  return ch && ch.media_id ? ch : null;
+}
+
+const deadlineMs = (a: AttemptRow, ch: ChallengeRow) => Date.parse(a.started_at) + ch.time_limit_sec * 1000;
+
+/** Un intento en curso cuyo tiempo (más el margen) ya pasó cuenta como fallado, y así se guarda. */
+function expireAttempts(ch: ChallengeRow, now: Date) {
+  const open = db()
+    .prepare("SELECT * FROM challenge_attempts WHERE challenge_id = ? AND status = 'in_progress'")
+    .all(ch.id) as unknown as AttemptRow[];
+  for (const a of open) {
+    const end = deadlineMs(a, ch);
+    if (now.getTime() > end + GRACE_SEC * 1000) {
+      db().prepare("UPDATE challenge_attempts SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'in_progress'")
+        .run(new Date(end).toISOString(), a.id);
+    }
+  }
+}
+
+interface ChallengeState {
+  passed: boolean;
+  inProgress: AttemptRow | null;
+  used: number;
+  lastFailed: boolean;
+}
+
+function challengeState(ch: ChallengeRow, now: Date): ChallengeState {
+  expireAttempts(ch, now);
+  const rows = db()
+    .prepare("SELECT * FROM challenge_attempts WHERE challenge_id = ? ORDER BY started_at")
+    .all(ch.id) as unknown as AttemptRow[];
+  return {
+    passed: rows.some((a) => a.status === "passed"),
+    inProgress: rows.find((a) => a.status === "in_progress") ?? null,
+    used: rows.length,
+    lastFailed: rows.at(-1)?.status === "failed",
+  };
+}
+
+function toAttempt(a: AttemptRow, ch: ChallengeRow): ChallengeAttempt {
+  const shuffle = JSON.parse(a.shuffle) as number[];
+  return {
+    id: a.id,
+    gridSize: Math.round(Math.sqrt(shuffle.length)),
+    startedAt: a.started_at,
+    deadline: new Date(deadlineMs(a, ch)).toISOString(),
+    shuffle,
+    mediaUrl: `/api/media/${ch.media_id}`,
+  };
+}
+
+function challengeInfo(ch: ChallengeRow, st: ChallengeState, now: Date): ChallengeInfo {
+  return {
+    gridSize: ch.grid_size,
+    timeLimitSec: ch.time_limit_sec,
+    maxAttempts: ch.max_attempts,
+    attemptsLeft: Math.max(0, ch.max_attempts - st.used),
+    attempt: st.inProgress ? toAttempt(st.inProgress, ch) : null,
+    lastFailed: st.lastFailed,
+    serverNow: now.toISOString(),
+  };
+}
+
+export type StartResult =
+  | { status: "missing" | "locked" | "none" }
+  | { status: "passed"; day: DayContent }
+  | { status: "no_attempts"; challenge: ChallengeInfo }
+  | { status: "started"; challenge: ChallengeInfo };
+
+/**
+ * Empieza un intento: la baraja la hace el servidor y queda guardada.
+ * Si ya hay uno en curso devuelve ese mismo (recargar no rebaraja ni reinicia el tiempo).
+ */
+export function startChallenge(date: string, now = serverNow()): StartResult {
+  const d = dayRow(date);
+  if (!d) return { status: "missing" };
+  if (!isUnlocked(d.unlock_at, now)) return { status: "locked" };
+  const ch = activeChallenge(d.id);
+  if (!ch) return { status: "none" };
+  return tx(() => {
+    const st = challengeState(ch, now);
+    if (st.passed) return { status: "passed", day: getDayContent(date)! };
+    if (st.inProgress) return { status: "started", challenge: challengeInfo(ch, st, now) };
+    if (st.used >= ch.max_attempts) return { status: "no_attempts", challenge: challengeInfo(ch, st, now) };
+    const shuffle = makeShuffle(ch.grid_size, (max) => randomInt(max));
+    db().prepare("INSERT INTO challenge_attempts (id, challenge_id, started_at, shuffle, status) VALUES (?, ?, ?, ?, 'in_progress')")
+      .run(randomUUID(), ch.id, now.toISOString(), JSON.stringify(shuffle));
+    return { status: "started", challenge: challengeInfo(ch, challengeState(ch, now), now) };
+  });
+}
+
+export type FinishResult =
+  | { status: "missing" | "locked" | "none" | "invalid" }
+  | { status: "passed"; day: DayContent }
+  | { status: "failed"; challenge: ChallengeInfo }
+  | { status: "no_attempt"; challenge: ChallengeInfo }
+  | { status: "not_finished"; remainingMs: number };
+
+/**
+ * Entrega de un intento: el servidor aplica los intercambios sobre la baraja guardada
+ * y decide. El cliente nunca dice si ha ganado.
+ */
+export function finishChallenge(date: string, swaps: unknown, now = serverNow()): FinishResult {
+  const d = dayRow(date);
+  if (!d) return { status: "missing" };
+  if (!isUnlocked(d.unlock_at, now)) return { status: "locked" };
+  const ch = activeChallenge(d.id);
+  if (!ch) return { status: "none" };
+  return tx(() => {
+    const st = challengeState(ch, now);
+    if (st.passed) return { status: "passed", day: getDayContent(date)! };
+    const a = st.inProgress;
+    if (!a) return { status: "no_attempt", challenge: challengeInfo(ch, st, now) };
+
+    const result = applySwaps(JSON.parse(a.shuffle) as number[], swaps);
+    if (!result) return { status: "invalid" };
+    const elapsed = now.getTime() - Date.parse(a.started_at);
+    const limit = ch.time_limit_sec * 1000;
+    const solved = isSolved(result);
+
+    if (solved && elapsed <= limit + GRACE_SEC * 1000) {
+      db().prepare("UPDATE challenge_attempts SET status = 'passed', finished_at = ? WHERE id = ?").run(now.toISOString(), a.id);
+      return { status: "passed", day: getDayContent(date)! };
+    }
+    // Sin resolver y con tiempo todavía: no se gasta el intento (puede ser un desfase del reloj).
+    if (!solved && elapsed < limit) return { status: "not_finished", remainingMs: limit - elapsed };
+
+    db().prepare("UPDATE challenge_attempts SET status = 'failed', finished_at = ? WHERE id = ?")
+      .run(new Date(Math.min(now.getTime(), Date.parse(a.started_at) + limit)).toISOString(), a.id);
+    return { status: "failed", challenge: challengeInfo(ch, challengeState(ch, now), now) };
+  });
+}
+
+/* ---------- La prueba: admin ---------- */
+
+export function getChallengeAdmin(date: string): { challenge: ChallengeConfig | null; attempts: ChallengeAttemptAdmin[] } | null {
+  const d = dayRow(date);
+  if (!d) return null;
+  const ch = challengeRow(d.id);
+  if (!ch) return { challenge: null, attempts: [] };
+  expireAttempts(ch, serverNow());
+  const m = ch.media_id ? getMedia(ch.media_id) : null;
+  const attempts = (db()
+    .prepare("SELECT * FROM challenge_attempts WHERE challenge_id = ? ORDER BY started_at")
+    .all(ch.id) as unknown as AttemptRow[]).map((a) => ({ id: a.id, startedAt: a.started_at, finishedAt: a.finished_at, status: a.status }));
+  return {
+    challenge: {
+      id: ch.id,
+      media: m ? mediaRef(m.id, m.kind, m.mime) : null,
+      gridSize: ch.grid_size,
+      timeLimitSec: ch.time_limit_sec,
+      maxAttempts: ch.max_attempts,
+    },
+    attempts,
+  };
+}
+
+export interface ChallengeInput {
+  mediaId?: string | null;
+  gridSize?: number;
+  timeLimitSec?: number;
+  maxAttempts?: number;
+}
+
+/** Crea o actualiza la prueba de un día. */
+export function upsertChallenge(date: string, input: ChallengeInput) {
+  const d = dayRow(date);
+  if (!d) return null;
+  const cur = challengeRow(d.id);
+  const int = (v: unknown, lo: number, hi: number, fb: number) => Math.round(clamp(v ?? fb, lo, hi, fb));
+  let mediaId = input.mediaId === undefined ? (cur?.media_id ?? null) : input.mediaId || null;
+  if (mediaId) {
+    const m = getMedia(mediaId);
+    if (!m || m.kind !== "image") mediaId = null;
+  }
+  const next = {
+    grid: int(input.gridSize, GRID_MIN, GRID_MAX, cur?.grid_size ?? DEFAULT_GRID),
+    time: int(input.timeLimitSec, TIME_MIN, TIME_MAX, cur?.time_limit_sec ?? DEFAULT_TIME_SEC),
+    attempts: int(input.maxAttempts, ATTEMPTS_MIN, ATTEMPTS_MAX, cur?.max_attempts ?? DEFAULT_ATTEMPTS),
+  };
+  if (cur) {
+    db().prepare("UPDATE challenges SET media_id = ?, grid_size = ?, time_limit_sec = ?, max_attempts = ? WHERE id = ?")
+      .run(mediaId, next.grid, next.time, next.attempts, cur.id);
+    if (cur.media_id && cur.media_id !== mediaId) removeMediaIfOrphan(cur.media_id);
+  } else {
+    db().prepare(
+      "INSERT INTO challenges (id, day_id, type, media_id, grid_size, time_limit_sec, max_attempts, created_at) VALUES (?, ?, 'puzzle', ?, ?, ?, ?, ?)",
+    ).run(randomUUID(), d.id, mediaId, next.grid, next.time, next.attempts, new Date().toISOString());
+  }
+  return getChallengeAdmin(date);
+}
+
+export function deleteChallenge(date: string): boolean {
+  const d = dayRow(date);
+  const ch = d && challengeRow(d.id);
+  if (!ch) return false;
+  db().prepare("DELETE FROM challenges WHERE id = ?").run(ch.id);
+  if (ch.media_id) removeMediaIfOrphan(ch.media_id);
+  return true;
+}
+
+export function resetChallengeAttempts(date: string) {
+  const d = dayRow(date);
+  const ch = d && challengeRow(d.id);
+  if (!ch) return null;
+  db().prepare("DELETE FROM challenge_attempts WHERE challenge_id = ?").run(ch.id);
+  return getChallengeAdmin(date);
 }
 
 /* ---------- Días: admin ---------- */
@@ -55,7 +332,8 @@ export function getUnlockedDay(date: string, now = serverNow()): UnlockedResult 
 export function listDaysAdmin() {
   const rows = db()
     .prepare(
-      `SELECT d.date, d.unlock_at, d.title, d.is_special, COUNT(b.id) AS blocks
+      `SELECT d.date, d.unlock_at, d.title, d.is_special, COUNT(b.id) AS blocks,
+              (SELECT COUNT(*) FROM challenges c WHERE c.day_id = d.id AND c.media_id IS NOT NULL) AS has_challenge
        FROM days d LEFT JOIN blocks b ON b.day_id = d.id GROUP BY d.id ORDER BY d.date`,
     )
     .all() as Row[];
@@ -65,6 +343,7 @@ export function listDaysAdmin() {
     title: s(r.title),
     isSpecial: !!r.is_special,
     blocks: Number(r.blocks),
+    hasChallenge: Number(r.has_challenge) > 0,
   }));
 }
 
@@ -203,7 +482,8 @@ export function mediaFilePath(m: MediaRow): string {
 export function removeMediaIfOrphan(id: string) {
   const used =
     db().prepare("SELECT 1 FROM blocks WHERE media_id = ? LIMIT 1").get(id) ||
-    db().prepare("SELECT 1 FROM collage_photos WHERE media_id = ? LIMIT 1").get(id);
+    db().prepare("SELECT 1 FROM collage_photos WHERE media_id = ? LIMIT 1").get(id) ||
+    db().prepare("SELECT 1 FROM challenges WHERE media_id = ? LIMIT 1").get(id);
   if (used) return;
   const m = getMedia(id);
   if (!m) return;
@@ -219,10 +499,29 @@ export function removeMediaIfOrphan(id: string) {
 export function canServeMedia(id: string, isAdmin: boolean, now = serverNow()): boolean {
   if (isAdmin) return true;
   if (db().prepare("SELECT 1 FROM collage_photos WHERE media_id = ?").get(id)) return true;
-  const rows = db()
-    .prepare("SELECT d.unlock_at FROM blocks b JOIN days d ON d.id = b.day_id WHERE b.media_id = ?")
+
+  // Archivos de bloques: día abierto por hora y, si tiene prueba, superada.
+  const blockDays = db()
+    .prepare("SELECT d.id, d.unlock_at FROM blocks b JOIN days d ON d.id = b.day_id WHERE b.media_id = ?")
     .all(id) as Row[];
-  return rows.some((r) => isUnlocked(String(r.unlock_at), now));
+  for (const r of blockDays) {
+    if (!isUnlocked(String(r.unlock_at), now)) continue;
+    const ch = activeChallenge(String(r.id));
+    if (!ch || challengeState(ch, now).passed) return true;
+  }
+
+  // La foto del puzle: día abierto por hora y un intento en curso o superado.
+  const puzzleDays = db()
+    .prepare("SELECT d.id, d.unlock_at FROM challenges c JOIN days d ON d.id = c.day_id WHERE c.media_id = ?")
+    .all(id) as Row[];
+  for (const r of puzzleDays) {
+    if (!isUnlocked(String(r.unlock_at), now)) continue;
+    const ch = activeChallenge(String(r.id));
+    if (!ch) continue;
+    const st = challengeState(ch, now);
+    if (st.passed || st.inProgress) return true;
+  }
+  return false;
 }
 
 /* ---------- Collage ---------- */

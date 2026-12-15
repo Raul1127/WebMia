@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, AudioLines, Film, Image as ImageIcon, Link2, Quote, Ticket, Type } from "lucide-react";
-import type { Block, BlockType, DayContent } from "@/lib/types";
+import type { Block, BlockType, ChallengeAttemptAdmin, ChallengeConfig, DayContent, MediaRef } from "@/lib/types";
 import { Uploader } from "./Uploader";
+import { ChallengeEditor } from "./ChallengeEditor";
 
 const TYPES: { type: BlockType; label: string; Icon: typeof Type }[] = [
   { type: "text", label: "Texto o carta", Icon: Type },
@@ -207,7 +208,19 @@ function BlockCard({
 
 /* ---------- El editor del día ---------- */
 
-export function DayEditor({ day, unlockLocal, defaultLocal }: { day: DayContent; unlockLocal: string; defaultLocal: string }) {
+export function DayEditor({
+  day,
+  unlockLocal,
+  defaultLocal,
+  challenge,
+  timeZone,
+}: {
+  day: DayContent;
+  unlockLocal: string;
+  defaultLocal: string;
+  challenge: { challenge: ChallengeConfig | null; attempts: ChallengeAttemptAdmin[] };
+  timeZone: string;
+}) {
   const [blocks, setBlocks] = useState<Block[]>(day.blocks);
   const [unlock, setUnlock] = useState(unlockLocal);
   const [title, setTitle] = useState(day.title ?? "");
@@ -320,6 +333,13 @@ export function DayEditor({ day, unlockLocal, defaultLocal }: { day: DayContent;
           {error}
         </p>
       </div>
+
+      <ChallengeEditor
+        date={day.date}
+        initial={challenge}
+        timeZone={timeZone}
+        dayPhotos={blocks.filter((b) => b.type === "image" && b.media).map((b) => b.media as MediaRef)}
+      />
     </>
   );
 }

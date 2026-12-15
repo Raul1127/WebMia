@@ -69,6 +69,11 @@ export async function isAdmin(): Promise<boolean> {
 export async function requireAdmin(req: NextRequest): Promise<NextResponse | null> {
   const ok = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (!ok) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  return checkOrigin(req);
+}
+
+/** En peticiones que modifican, el Origin (si lo hay) debe ser el propio sitio. */
+export function checkOrigin(req: NextRequest): NextResponse | null {
   if (req.method !== "GET" && req.method !== "HEAD") {
     const origin = req.headers.get("origin");
     const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");

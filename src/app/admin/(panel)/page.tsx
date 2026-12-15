@@ -58,6 +58,7 @@ export default function DaysPage() {
                   ) : (
                     <span className="adm-state">Faltan {dd > 0 ? `${dd} d ${h} h` : `${h} h`}</span>
                   )}
+                  {d.hasChallenge && <span className="adm-sub">Con puzle</span>}
                 </td>
                 <td className="adm-row-actions">
                   <Link className="adm-btn" href={`/admin/days/${d.date}`}>

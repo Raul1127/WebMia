@@ -10,5 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ date: s
   if (r.status === "missing") return NextResponse.json({ error: "No existe" }, { status: 404, headers: NO_STORE });
   // Bloqueado: no sale nada del contenido, solo cuándo se abre.
   if (r.status === "locked") return NextResponse.json({ locked: true, unlockAt: r.unlockAt }, { status: 403, headers: NO_STORE });
+  // Abierto por hora pero con prueba sin superar: solo los datos de la prueba, nunca los bloques.
+  if (r.status === "challenge") return NextResponse.json({ locked: false, challenge: r.challenge }, { status: 403, headers: NO_STORE });
   return NextResponse.json({ day: r.day }, { headers: NO_STORE });
 }

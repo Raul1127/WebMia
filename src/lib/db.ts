@@ -56,6 +56,26 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- La prueba opcional de un día (puzle). Sin foto, la prueba no se aplica.
+CREATE TABLE IF NOT EXISTS challenges (
+  id              TEXT PRIMARY KEY,
+  day_id          TEXT NOT NULL UNIQUE REFERENCES days(id) ON DELETE CASCADE,
+  type            TEXT NOT NULL DEFAULT 'puzzle',
+  media_id        TEXT REFERENCES media(id) ON DELETE SET NULL,
+  grid_size       INTEGER NOT NULL DEFAULT 3,
+  time_limit_sec  INTEGER NOT NULL DEFAULT 120,
+  max_attempts    INTEGER NOT NULL DEFAULT 3,
+  created_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS challenge_attempts (
+  id            TEXT PRIMARY KEY,
+  challenge_id  TEXT NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  started_at    TEXT NOT NULL,
+  shuffle       TEXT NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('in_progress', 'passed', 'failed')),
+  finished_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS challenge_attempts_ch ON challenge_attempts(challenge_id, started_at);
 `;
 
 /** Fotos de ejemplo del collage (Wikimedia Commons). Se cargan una sola vez. */

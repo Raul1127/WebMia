@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock, Mail, MailOpen } from "lucide-react";
-import type { DayContent, DayStatus } from "@/lib/types";
+import type { ChallengeInfo, DayContent, DayStatus } from "@/lib/types";
 import { dateParts, longDate, pad2, splitMs } from "@/lib/client";
 import { LetterModal, type LetterState } from "./LetterModal";
 
@@ -83,12 +83,29 @@ export function Calendar({ initialDays, serverNow }: { initialDays: DayStatus[];
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  const markSeen = (date: string) =>
+    setSeen((prev) => {
+      if (prev.includes(date)) return prev;
+      const next = [...prev, date];
+      try {
+        localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
   const open = async (day: DayStatus) => {
     setActive({ date: day.date, isSpecial: day.isSpecial, state: { status: "loading" } });
     history.pushState({ crDay: day.date }, "", `?dia=${day.date}`);
     try {
       const r = await fetch(`/api/days/${day.date}`, { cache: "no-store" });
       if (r.status === 403) {
+        const j = (await r.json().catch(() => ({}))) as { challenge?: ChallengeInfo };
+        // Abierta por hora, pero con una prueba que superar antes de ver la carta.
+        if (j.challenge) {
+          const challenge = j.challenge;
+          setActive((a) => (a && a.date === day.date ? { ...a, state: { status: "challenge", challenge } } : a));
+          return;
+        }
         setActive((a) => a && { ...a, state: { status: "locked" } });
         refresh();
         return;
@@ -96,14 +113,7 @@ export function Calendar({ initialDays, serverNow }: { initialDays: DayStatus[];
       if (!r.ok) throw new Error();
       const j = (await r.json()) as { day: DayContent };
       setActive((a) => a && a.date === day.date ? { ...a, state: { status: "ready", day: j.day } } : a);
-      setSeen((prev) => {
-        if (prev.includes(day.date)) return prev;
-        const next = [...prev, day.date];
-        try {
-          localStorage.setItem(SEEN_KEY, JSON.stringify(next));
-        } catch {}
-        return next;
-      });
+      markSeen(day.date);
     } catch {
       setActive((a) => a && { ...a, state: { status: "error" } });
     }
@@ -158,7 +168,7 @@ export function Calendar({ initialDays, serverNow }: { initialDays: DayStatus[];
         })}
       </ol>
 
-      {active && <LetterModal key={active.date} date={active.date} isSpecial={active.isSpecial} state={active.state} onClose={close} />}
+      {active && <LetterModal key={active.date} date={active.date} isSpecial={active.isSpecial} state={active.state} onClose={close} onUnlocked={(d) => markSeen(d.date)} />}
     </>
   );
 }

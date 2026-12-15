@@ -3,15 +3,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
-import type { DayContent } from "@/lib/types";
+import type { ChallengeInfo, DayContent } from "@/lib/types";
 import { longDate } from "@/lib/client";
 import { BlockView } from "@/components/blocks/BlockView";
+import { PuzzleChallenge } from "./PuzzleChallenge";
 
 export type LetterState =
   | { status: "loading" }
   | { status: "ready"; day: DayContent }
   | { status: "locked" }
+  | { status: "challenge"; challenge: ChallengeInfo }
   | { status: "error" };
+
+/** Prueba para la vista previa del panel: se juega en local y no registra intentos. */
+export interface PreviewChallenge {
+  gridSize: number;
+  timeLimitSec: number;
+  mediaUrl: string;
+}
 
 type Phase = "sealed" | "breaking" | "open";
 
@@ -55,12 +64,17 @@ export function LetterModal({
   state,
   onClose,
   note,
+  previewChallenge,
+  onUnlocked,
 }: {
   date: string;
   isSpecial: boolean;
   state: LetterState;
   onClose: () => void;
   note?: React.ReactNode;
+  previewChallenge?: PreviewChallenge | null;
+  /** Se llama cuando la prueba del día se supera y el servidor entrega la carta. */
+  onUnlocked?: (day: DayContent) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const sealRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +82,11 @@ export function LetterModal({
   const reduce = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("sealed");
   const [leaving, setLeaving] = useState(false);
+  // Entre el sello y la carta puede haber una prueba. Al superarla, el servidor entrega el día.
+  const [passedDay, setPassedDay] = useState<DayContent | null>(null);
+  const [previewPassed, setPreviewPassed] = useState(false);
+  const shown: LetterState = passedDay ? { status: "ready", day: passedDay } : state;
+  const inChallenge = (shown.status === "challenge") || (!!previewChallenge && !previewPassed);
 
   useEffect(() => {
     const d = ref.current;
@@ -76,8 +95,8 @@ export function LetterModal({
   }, []);
 
   useEffect(() => {
-    if (phase === "open") closeRef.current?.focus();
-  }, [phase]);
+    if (phase === "open" && !inChallenge) closeRef.current?.focus();
+  }, [phase, inChallenge]);
 
   const requestClose = useCallback(() => {
     if (leaving) return;
@@ -98,7 +117,7 @@ export function LetterModal({
     window.setTimeout(() => setPhase("open"), 900);
   };
 
-  const heading = state.status === "ready" && state.day.title ? state.day.title : isSpecial ? "Nuestro segundo año" : "Para ti";
+  const heading = shown.status === "ready" && shown.day.title ? shown.day.title : isSpecial ? "Nuestro segundo año" : "Para ti";
 
   return (
     <dialog
@@ -157,7 +176,25 @@ export function LetterModal({
           </div>
         )}
 
-        {phase === "open" && (
+        {phase === "open" && inChallenge && (
+          <PuzzleChallenge
+            source={
+              shown.status === "challenge"
+                ? { kind: "live", date, info: shown.challenge }
+                : { kind: "preview", ...previewChallenge! }
+            }
+            onClose={requestClose}
+            onContinue={(day) => {
+              if (day) {
+                setPassedDay(day);
+                onUnlocked?.(day);
+              }
+              setPreviewPassed(true);
+            }}
+          />
+        )}
+
+        {phase === "open" && !inChallenge && (
           <>
             {!reduce && <Petals />}
             <motion.article
@@ -180,19 +217,19 @@ export function LetterModal({
                 <h2>{heading}</h2>
               </header>
 
-              {state.status === "loading" && <p className="letter__status" role="status">Abriendo la carta…</p>}
-              {state.status === "locked" && (
+              {shown.status === "loading" && <p className="letter__status" role="status">Abriendo la carta…</p>}
+              {shown.status === "locked" && (
                 <p className="letter__status" role="status">Todavía no es la hora. Esta carta se abre a medianoche.</p>
               )}
-              {state.status === "error" && (
+              {shown.status === "error" && (
                 <p className="letter__status" role="status">No se pudo abrir ahora mismo. Cierra y vuelve a intentarlo en un momento.</p>
               )}
-              {state.status === "ready" && state.day.blocks.length === 0 && (
+              {shown.status === "ready" && shown.day.blocks.length === 0 && (
                 <p className="letter__status">Esta carta todavía está en blanco. Vuelve un poco más tarde.</p>
               )}
-              {state.status === "ready" && (
+              {shown.status === "ready" && (
                 <div className="letter__body">
-                  {state.day.blocks.map((b) => (
+                  {shown.day.blocks.map((b) => (
                     <BlockView key={b.id} block={b} />
                   ))}
                 </div>

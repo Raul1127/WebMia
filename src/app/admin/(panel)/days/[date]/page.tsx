@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getDayContent } from "@/lib/repo";
+import { getChallengeAdmin, getDayContent } from "@/lib/repo";
 import { env } from "@/lib/env";
 import { utcToZonedLocal } from "@/lib/time";
 import { longDate } from "@/lib/client";
@@ -20,6 +20,8 @@ export default async function DayPage({ params }: { params: Promise<{ date: stri
         day={day}
         unlockLocal={utcToZonedLocal(new Date(day.unlockAt), env.timezone)}
         defaultLocal={`${date}T00:00`}
+        challenge={getChallengeAdmin(date) ?? { challenge: null, attempts: [] }}
+        timeZone={env.timezone}
       />
     </div>
   );

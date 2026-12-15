@@ -21,11 +21,19 @@ export const env = {
   debugNow: !isProd && process.env.DEBUG_NOW ? process.env.DEBUG_NOW : null,
 };
 
-/** La hora del servidor. Nunca la del cliente. */
+/** Cuándo arrancó este proceso: con DEBUG_NOW el reloj simulado avanza desde aquí. */
+const g = globalThis as unknown as { __crBoot?: number };
+g.__crBoot ??= Date.now();
+
+/**
+ * La hora del servidor. Nunca la del cliente.
+ * Con DEBUG_NOW (solo en desarrollo) el reloj empieza en esa hora al arrancar el proceso
+ * y avanza con normalidad, para que las cuentas atrás puedan llegar a cero.
+ */
 export function serverNow(): Date {
   if (env.debugNow) {
     const d = new Date(env.debugNow);
-    if (!Number.isNaN(d.getTime())) return d;
+    if (!Number.isNaN(d.getTime())) return new Date(d.getTime() + (Date.now() - g.__crBoot!));
   }
   return new Date();
 }
